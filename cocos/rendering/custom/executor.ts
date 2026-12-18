@@ -826,7 +826,6 @@ class DeviceRenderPass implements RecordingInterface {
         this._layoutName = context.renderGraph.getLayout(rasterID);
         this._passID = cclegacy.rendering.getPassID(this._layoutName);
         const depAtt = new DepthStencilAttachment();
-        depAtt.format = Format.DEPTH_STENCIL;
         const colors: ColorAttachment[] = [];
         const colorTexs: Texture[] = [];
         let depthTex: Texture | null = null;
@@ -883,7 +882,9 @@ class DeviceRenderPass implements RecordingInterface {
         const renderPassInfo = new RenderPassInfo();
         renderPassInfo.colorAttachments = colors;
         const depth = swapchain ? swapchain.depthStencilTexture : depthTex;
-        if (depth) {
+        if (framebuffer || depth) {
+            // External framebuffers own their depth attachment, even when the graph requested stencil.
+            depAtt.format = (framebuffer ? framebuffer.depthStencilTexture : depth)?.format ?? Format.UNKNOWN;
             renderPassInfo.depthStencilAttachment = depAtt;
         }
         this._renderPass = device.createRenderPass(renderPassInfo);
@@ -1064,6 +1065,7 @@ class DeviceRenderPass implements RecordingInterface {
             const resFbo = deviceTex.framebuffer;
             if (resFbo && resFbo !== this._framebuffer) {
                 framebuffer = this._framebuffer = resFbo;
+                this._syncDepthFormat(framebuffer);
             } else if (deviceTex.texture && needRebuild) {
                 const gfxTex = deviceTex.texture;
                 gfxTex.resize(resDesc.width, resDesc.height);
@@ -1076,6 +1078,19 @@ class DeviceRenderPass implements RecordingInterface {
             this._applyResolve(resName, deviceTex.texture);
         }
         this._createFramebuffer(framebuffer, colTextures, depTexture);
+    }
+
+    // A RenderTexture can change attachments while the graph reuses the same pass.
+    private _syncDepthFormat (framebuffer: Framebuffer): void {
+        const format = framebuffer.depthStencilTexture?.format ?? Format.UNKNOWN;
+        const previous = this._renderPass.depthStencilAttachment;
+        if (format === (previous?.format ?? Format.UNKNOWN)) return;
+        const depth = new DepthStencilAttachment();
+        if (previous) depth.copy(previous);
+        depth.format = format;
+        const pass = context.device.createRenderPass(new RenderPassInfo(this._renderPass.colorAttachments.slice(), depth));
+        this._renderPass.destroy();
+        this._renderPass = pass;
     }
 }
 

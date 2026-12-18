@@ -330,7 +330,7 @@ export abstract class RenderPipeline extends Asset implements IPipelineEvent, Pi
         const hash = murmurhash2_32_gc(`${fbHash}_${clearFlags}`, 666);
         let renderPass = this._renderPasses.get(hash);
         if (renderPass) { return renderPass; }
-        renderPass = this.createRenderPass(clearFlags, fbo.colorTextures[0]!.format, fbo.depthStencilTexture!.format);
+        renderPass = this.createRenderPass(clearFlags, fbo.colorTextures[0]!.format, fbo.depthStencilTexture?.format ?? Format.UNKNOWN);
         this._renderPasses.set(hash, renderPass);
         return renderPass;
     }
